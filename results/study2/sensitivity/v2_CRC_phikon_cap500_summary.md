@@ -13,7 +13,7 @@ Patients 358, deaths 74, censoring 79%; outer 5-fold x 3 seeds; inner 3-fold ens
 | Concat-Fusion | 0.657 ± 0.084 | 0.672 | 0.120 | 0.096 | 0.139 | 0.675 |
 | Attention-Fusion | 0.632 ± 0.097 | 0.646 | 0.121 | 0.096 | 0.140 | 0.653 |
 | Gated-Fusion | 0.639 ± 0.088 | 0.660 | 0.120 | 0.096 | 0.139 | 0.663 |
-| DCA | 0.630 ± 0.089 | 0.645 | 0.121 | 0.097 | 0.140 | 0.652 |
+| CPA | 0.630 ± 0.089 | 0.645 | 0.121 | 0.097 | 0.140 | 0.652 |
 | PORPOISE-style | 0.595 ± 0.090 | 0.609 | 0.121 | 0.096 | 0.141 | 0.600 |
 | MCAT-style | 0.618 ± 0.112 | 0.644 | 0.120 | 0.095 | 0.139 | 0.628 |
 | Cox+WSI | 0.696 ± 0.075 | 0.722 | 0.114 | 0.093 | 0.133 | 0.710 |
@@ -21,23 +21,23 @@ Patients 358, deaths 74, censoring 79%; outer 5-fold x 3 seeds; inner 3-fold ens
 | Cox+Concat | 0.688 ± 0.074 | 0.704 | 0.116 | 0.093 | 0.135 | 0.701 |
 | Cox+Attention | 0.670 ± 0.078 | 0.688 | 0.115 | 0.094 | 0.134 | 0.685 |
 | Cox+Gated | 0.674 ± 0.074 | 0.700 | 0.116 | 0.094 | 0.135 | 0.689 |
-| Cox+DCA | 0.674 ± 0.074 | 0.701 | 0.116 | 0.094 | 0.135 | 0.688 |
+| Cox+CPA | 0.674 ± 0.074 | 0.701 | 0.116 | 0.094 | 0.135 | 0.688 |
 
-Primary contrast (pre-specified): Cox+DCA − Clinical-Cox, pooled out-of-fold C, patient-level bootstrap.
+Primary contrast (pre-specified): Cox+CPA − Clinical-Cox, pooled out-of-fold C, patient-level bootstrap.
 
 | Contrast | ΔC | 95% CI | Share of bootstrap ≤ 0 |
 |---|---|---|---|
-| Cox+DCA − Clinical-Cox | +0.002 | [-0.046, +0.053] | 0.469 |
-| Cox+DCA − Cox+Attention | +0.004 | [-0.014, +0.022] | 0.361 |
-| Cox+DCA − Cox+Concat | -0.012 | [-0.037, +0.013] | 0.834 |
-| Cox+DCA − Cox+Gated | -0.001 | [-0.010, +0.010] | 0.560 |
-| Cox+DCA − Stacked-Cox | -0.016 | [-0.052, +0.022] | 0.798 |
-| Cox+DCA − Late-Fusion | +0.000 | [-0.038, +0.042] | 0.500 |
+| Cox+CPA − Clinical-Cox | +0.002 | [-0.046, +0.053] | 0.469 |
+| Cox+CPA − Cox+Attention | +0.004 | [-0.014, +0.022] | 0.361 |
+| Cox+CPA − Cox+Concat | -0.012 | [-0.037, +0.013] | 0.834 |
+| Cox+CPA − Cox+Gated | -0.001 | [-0.010, +0.010] | 0.560 |
+| Cox+CPA − Stacked-Cox | -0.016 | [-0.052, +0.022] | 0.798 |
+| Cox+CPA − Late-Fusion | +0.000 | [-0.038, +0.042] | 0.500 |
 | Cox+WSI − Clinical-Cox | +0.024 | [-0.026, +0.081] | 0.201 |
 | Cox+Omics − Clinical-Cox | -0.035 | [-0.072, +0.003] | 0.966 |
-| DCA − Attention-Fusion | -0.002 | [-0.023, +0.021] | 0.573 |
-| DCA − Concat-Fusion | -0.023 | [-0.053, +0.008] | 0.917 |
-| DCA − Gated-Fusion | -0.011 | [-0.030, +0.009] | 0.865 |
+| CPA − Attention-Fusion | -0.002 | [-0.023, +0.021] | 0.573 |
+| CPA − Concat-Fusion | -0.023 | [-0.053, +0.008] | 0.917 |
+| CPA − Gated-Fusion | -0.011 | [-0.030, +0.009] | 0.865 |
 
 Training diagnostics (median over all inner models):
 
@@ -47,12 +47,12 @@ Training diagnostics (median over all inner models):
 | Concat-Fusion | 3 | 23 | 0.604 | 0.317 | 1.20 | 0.5 |
 | Cox+Attention | 9 | 29 | 0.622 | 0.425 | 0.75 | 0.6 |
 | Cox+Concat | 3 | 23 | 0.604 | 0.314 | 1.16 | 0.5 |
-| Cox+DCA | 8 | 28 | 0.623 | 0.349 | 0.74 | 0.8 |
+| Cox+CPA | 8 | 28 | 0.623 | 0.349 | 0.74 | 0.8 |
 | Cox+Gated | 5 | 25 | 0.625 | 0.309 | 0.76 | 0.7 |
 | Cox+Omics | 11 | 31 | 0.639 | 0.583 | 0.47 | 0.5 |
 | Cox+WSI | 1 | 21 | 0.605 | 0.493 | 0.65 | 0.4 |
 | Cox+zero-residual | 99 | 100 | 0.651 | 0.668 | 0.13 | 1.5 |
-| DCA | 9 | 29 | 0.632 | 0.352 | 0.72 | 0.9 |
+| CPA | 9 | 29 | 0.632 | 0.352 | 0.72 | 0.9 |
 | Gated-Fusion | 8 | 28 | 0.623 | 0.303 | 0.75 | 0.7 |
 | MCAT-style | 6 | 26 | 0.639 | 0.351 | 2.20 | 2.5 |
 | PORPOISE-style | 7 | 27 | 0.628 | 0.295 | 2.31 | 2.3 |
@@ -66,5 +66,5 @@ Fusion mechanism (mean over folds; dNLL_remove_* = rise in test NLL when that mo
 |---|---|---|---|---|---|---|---|---|---|---|
 | Attention-Fusion | 0.353 | 0.327 | 0.320 | 0.871 | -0.001 | 0.004 | 0.025 | 7.390 | 4.003 | 1.914 |
 | Cox+Attention | 0.366 | 0.342 | 0.292 | 0.859 | 0.010 | 0.001 | 0.003 | 7.390 | 4.003 | 1.914 |
-| Cox+DCA | 0.364 | 0.311 | 0.325 | 0.852 | 0.008 | 0.004 | -0.002 | 7.390 | 4.003 | 1.914 |
-| DCA | 0.359 | 0.287 | 0.354 | 0.857 | -0.012 | -0.010 | 0.007 | 7.390 | 4.003 | 1.914 |
+| Cox+CPA | 0.364 | 0.311 | 0.325 | 0.852 | 0.008 | 0.004 | -0.002 | 7.390 | 4.003 | 1.914 |
+| CPA | 0.359 | 0.287 | 0.354 | 0.857 | -0.012 | -0.010 | 0.007 | 7.390 | 4.003 | 1.914 |

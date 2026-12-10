@@ -14,7 +14,7 @@ anchor = clinical Cox linear predictor (out-of-fold for training patients) for t
 Two-stage fusion: unimodal encoders (WSI attention-MIL, omics linear, clinical MLP) are trained with their own
 heads, frozen, and only the fusion layer is trained. PORPOISE-style and MCAT-style stay end-to-end.
 
-Usage: python exp2_v2.py [--cohorts STAD,CRC] [--smoke]
+Usage: python exp2_v2.py [--cohorts STAD,CRC] [--clinical basic|extended|minimal] [--smoke]
 """
 import argparse, copy, math, os, sys, time
 from pathlib import Path
@@ -27,16 +27,127 @@ import exp2_model as M                                                         #
 
 D, DROP, WD, LR, EPOCHS, PATIENCE, BATCH, INNER = 64, 0.5, 1e-3, 2e-4, 100, 20, 16, 3
 LR_HEAD = 1e-3          # stage-2 fusion layers and anchored heads (few parameters, frozen inputs)
-FUSIONS = ["Concat", "Attention", "Gated", "DCA"]
+FUSIONS = ["Concat", "Attention", "Gated", "CPA"]
 ORDER = ["Clinical-Cox", "Cox+zero-residual", "Omics-CoxNet", "Stacked-Cox", "Late-Fusion",
-         "WSI-only", "Omics-only", "Concat-Fusion", "Attention-Fusion", "Gated-Fusion", "DCA",
+         "WSI-only", "Omics-only", "Concat-Fusion", "Attention-Fusion", "Gated-Fusion", "CPA",
          "PORPOISE-style", "MCAT-style",
-         "Cox+WSI", "Cox+Omics", "Cox+Concat", "Cox+Attention", "Cox+Gated", "Cox+DCA"]
-PRIMARY = ("Cox+DCA", "Clinical-Cox")
-CONTRASTS = [("Cox+DCA", "Clinical-Cox"), ("Cox+DCA", "Cox+Attention"), ("Cox+DCA", "Cox+Concat"),
-             ("Cox+DCA", "Cox+Gated"), ("Cox+DCA", "Stacked-Cox"), ("Cox+DCA", "Late-Fusion"),
-             ("Cox+WSI", "Clinical-Cox"), ("Cox+Omics", "Clinical-Cox"), ("DCA", "Attention-Fusion"),
-             ("DCA", "Concat-Fusion"), ("DCA", "Gated-Fusion")]
+         "Cox+WSI", "Cox+Omics", "Cox+Concat", "Cox+Attention", "Cox+Gated", "Cox+CPA"]
+PRIMARY = ("Cox+CPA", "Clinical-Cox")
+CONTRASTS = [("Cox+CPA", "Clinical-Cox"), ("Cox+CPA", "Cox+Attention"), ("Cox+CPA", "Cox+Concat"),
+             ("Cox+CPA", "Cox+Gated"), ("Cox+CPA", "Stacked-Cox"), ("Cox+CPA", "Late-Fusion"),
+             ("Cox+WSI", "Clinical-Cox"), ("Cox+Omics", "Clinical-Cox"), ("CPA", "Attention-Fusion"),
+             ("CPA", "Concat-Fusion"), ("CPA", "Gated-Fusion")]
+
+
+# ============================================================================ clinical covariate sets
+# basic    : age, sex, AJCC overall stage (primary analysis; output folder name has no suffix)
+# extended : age, sex, pathological T, N, M (instead of overall stage), grade, MSI status (MANTIS > 0.4),
+#            radiotherapy, neoadjuvant therapy, histology (ICD-O-3), tumor site (ICD-O-3)
+# minimal  : age and sex only (stage-free)
+# Never used as predictors (recorded after baseline): PERSON_NEOPLASM_CANCER_STATUS,
+# NEW_TUMOR_EVENT_AFTER_INITIAL_TREATMENT, any DFS/PFS/DSS field.
+CLIN_SUFFIX = {"basic": "", "extended": "_clinext", "minimal": "_clinmin"}
+CLIN_MIN_COUNT = 10      # a category needs >= 10 training patients for its own column; rarer ones -> "other"
+EXT_VARS = ["T", "N", "M", "grade", "msi", "radiation", "neoadjuvant", "histology", "site"]
+
+
+def _missing(v):
+    if v is None or (isinstance(v, float) and np.isnan(v)):
+        return True
+    t = str(v).strip()
+    return t == "" or t.upper() in ("NA", "NAN", "NONE") or t.startswith("[")
+
+
+def _rx(v, pat, fmt):
+    import re
+    if _missing(v):
+        return None
+    m = re.search(pat, str(v).upper())
+    return fmt(m) if m else None
+
+
+def _yesno(v):
+    if _missing(v):
+        return None
+    t = str(v).strip().upper()
+    return "yes" if t.startswith("Y") else ("no" if t.startswith("N") else None)
+
+
+def _site(v, c):
+    if _missing(v):
+        return None
+    t = str(v).strip().upper()
+    if c == "CRC":
+        return "rectum" if t.startswith("C20") else ("colon" if t.startswith(("C18", "C19")) else None)
+    return t[:5]                                                      # e.g. C16.0 cardia, C16.3 antrum
+
+
+def load_clinical_extra(c, tab):
+    """Extra clinical fields read from the cBioPortal files (the prepared table is not rebuilt).
+    Returns one row per patient of `tab`, values as category strings (None = missing)."""
+    d = M.ROOT / "data" / "tcga" / M.STUDY[c]
+    pat = M.read_cbio(d / "data_clinical_patient.txt").drop_duplicates("PATIENT_ID").set_index("PATIENT_ID")
+    smp = M.read_cbio(d / "data_clinical_sample.txt").drop_duplicates("PATIENT_ID").set_index("PATIENT_ID")
+    P, S = pat.reindex(tab.patient), smp.reindex(tab.patient)
+    col = lambda F, k: F[k] if k in F.columns else pd.Series([None] * len(F), index=F.index)
+    t_map = lambda m: "T1" if m.group(0) == "TIS" else "T" + m.group(1)
+    out = pd.DataFrame(index=tab.patient)
+    out["T"] = [_rx(v, r"TIS|T([0-4])", t_map) for v in col(P, "PATH_T_STAGE")]
+    out["N"] = [_rx(v, r"N([0-3])", lambda m: "N" + m.group(1)) for v in col(P, "PATH_N_STAGE")]
+    out["M"] = [_rx(v, r"M([01])", lambda m: "M" + m.group(1)) for v in col(P, "PATH_M_STAGE")]
+    out["grade"] = [_rx(v, r"G([1-4])", lambda m: "G" + min(m.group(1), "3")) for v in col(S, "GRADE")]
+    mantis = tab.msi_mantis.to_numpy(float)
+    out["msi"] = [None if np.isnan(x) else ("MSI-H" if x > 0.4 else "MSS") for x in mantis]
+    out["radiation"] = [_yesno(v) for v in col(P, "RADIATION_THERAPY")]
+    out["neoadjuvant"] = [_yesno(v) for v in col(P, "HISTORY_NEOADJUVANT_TRTYN")]
+    out["histology"] = [None if _missing(v) else str(v).strip() for v in col(P, "ICD_O_3_HISTOLOGY")]
+    out["site"] = [_site(v, c) for v in col(P, "ICD_O_3_SITE")]
+    return out.reset_index(drop=True)
+
+
+def _age_cols(tab, tr):
+    age = tab.age.to_numpy(float)
+    med, sd = np.nanmedian(age[tr]), np.nanstd(age[tr]) + 1e-6
+    a = np.where(np.isnan(age), med, age)
+    return [(a - med) / sd, np.isnan(age).astype(float), tab.male.to_numpy(float)], ["age_z", "age_missing", "male"]
+
+
+def clin_build(tab, ext, tr, mode):
+    """Clinical design matrix; every level and scaling decision uses training patients `tr` only."""
+    if mode == "basic":
+        return M.clin_matrix(tab, tr), ["age_z", "age_missing", "male"] + [f"stage_{s}" for s in ("I", "II", "III", "IV", "missing")]
+    cols, names = _age_cols(tab, tr)
+    if mode == "extended":
+        for v in EXT_VARS:
+            x = ext[v].to_numpy(object)
+            miss = np.array([e is None for e in x])
+            cnt = pd.Series(x[tr][~miss[tr]]).value_counts()
+            keep = sorted(cnt[cnt >= CLIN_MIN_COUNT].index)
+            for lv in keep:
+                cols.append((x == lv).astype(float)); names.append(f"{v}_{lv}")
+            other = ~miss & ~np.isin(x, keep)
+            if other[tr].any():
+                cols.append(other.astype(float)); names.append(f"{v}_other")
+            if miss[tr].any():
+                cols.append(miss.astype(float)); names.append(f"{v}_missing")
+    return np.stack(cols, 1).astype(np.float32), names
+
+
+def clinical_table(tab, ext, mode, od):
+    """Descriptive counts of the clinical variables on the whole cohort."""
+    rows = [{"variable": "age", "level": "median (IQR)",
+             "n": f"{np.nanmedian(tab.age):.0f} ({np.nanpercentile(tab.age, 25):.0f}-{np.nanpercentile(tab.age, 75):.0f})",
+             "deaths": "", "missing": int(tab.age.isna().sum())},
+            {"variable": "sex", "level": "male", "n": int(tab.male.sum()), "deaths": int(tab.event[tab.male == 1].sum()), "missing": 0}]
+    vars_ = ["stage"] if mode == "basic" else (EXT_VARS if mode == "extended" else [])
+    for v in vars_:
+        x = tab.stage.where(tab.stage != "missing", None) if v == "stage" else ext[v]
+        x = pd.Series(x.to_numpy(object)).fillna("missing")
+        for lv, n in x.value_counts().sort_index().items():
+            rows.append({"variable": v, "level": lv, "n": int(n), "deaths": int(tab.event[x.to_numpy() == lv].sum()),
+                         "missing": int((x == "missing").sum())})
+    t = pd.DataFrame(rows); t.to_csv(od / "clinical_variables.csv", index=False)
+    return t
 
 
 # ============================================================================ torch modules
@@ -77,7 +188,7 @@ def modules():
                 self.gate = nn.Linear(D, 1)
             if kind == "Gated":
                 self.ctx = nn.Sequential(nn.Linear(2 * D, 32), nn.ReLU(), nn.Linear(32, 1))
-            if kind == "DCA":
+            if kind == "CPA":
                 self.conf = nn.Sequential(nn.Linear(2 * D, 32), nn.ReLU(), nn.Linear(32, 1))
                 self.gamma_raw = nn.Parameter(torch.tensor(0.0))
 
@@ -89,7 +200,7 @@ def modules():
             ex = {}
             if self.kind == "Gated":
                 q = q + self.ctx(torch.cat([z, (z.sum(1, keepdim=True) - z) / 2], -1)).squeeze(-1)
-            if self.kind == "DCA":
+            if self.kind == "CPA":
                 zi, zj = z.unsqueeze(2), z.unsqueeze(1)
                 pair = torch.cat([(zi - zj).expand(-1, -1, 3, -1), (zi * zj).expand(-1, -1, 3, -1)], -1)
                 delta = torch.sigmoid(self.conf(pair).squeeze(-1))
@@ -155,7 +266,7 @@ def fit(step_fn, params, n_fit, val_fn, dev, seed, lr=None):
 
 # ============================================================================ one inner fold
 def run_inner(data, fit_i, va_i, pred_i, anchor, dev, seed, diag, tag):
-    """Train everything on fit_i (early stop on va_i); return {method: eta or S for pred_i} plus DCA extras."""
+    """Train everything on fit_i (early stop on va_i); return {method: eta or S for pred_i} plus CPA extras."""
     import torch
     ABMIL, Head, Fusion = modules()
     bags, Xo, Xc, kbin, cens, nb = (data[k] for k in ("bags", "Xo", "Xc", "kbin", "cens", "n_bins"))
@@ -235,11 +346,11 @@ def run_inner(data, fit_i, va_i, pred_i, anchor, dev, seed, diag, tag):
             def val(fn=fn, fus=fus, head=head, anc=anc): fus.eval(); head.eval(); return nll_on(fn, va_i, anc)
             d = fit(step, list(fus.parameters()) + list(head.parameters()), len(fit_i), val, dev, seed, lr=LR_HEAD)
             name = (f"Cox+{kind}" if anchored else {"Concat": "Concat-Fusion", "Attention": "Attention-Fusion",
-                                                   "Gated": "Gated-Fusion", "DCA": "DCA"}[kind])
+                                                   "Gated": "Gated-Fusion", "CPA": "CPA"}[kind])
             diag.append({**tag, "model": name, **d})
             fus.eval(); head.eval()
             out[name] = predict(fn, pred_i)
-            if kind in ("DCA", "Attention"):
+            if kind in ("CPA", "Attention"):
                 with torch.no_grad():
                     f_all, ex = fus(Z[pred_i])
                     a = ex["alpha"].cpu().numpy()
@@ -318,12 +429,18 @@ def main_loop(args, log):
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     seeds = [0] if args.smoke else [0, 1, 2]
     for c in args.cohorts.split(","):
-        od = M.res_dir(args) / f"v2_{c}_{args.encoder}_cap{args.cap}"
+        od = M.res_dir(args) / f"v2_{c}_{args.encoder}_cap{args.cap}{CLIN_SUFFIX[args.clinical]}"
         od.mkdir(parents=True, exist_ok=True)
         tab, hm, mut, cna = M.load_prep(args, c)
         time_, event = tab.time.to_numpy(float), tab.event.to_numpy(int)
         n = len(tab)
-        log(f"[v2 {c}] {n} patients, {event.sum()} deaths, encoder {args.encoder}, tile cap {args.cap}")
+        ext = load_clinical_extra(c, tab) if args.clinical == "extended" else None
+        clinical_table(tab, ext, args.clinical, od)
+        log(f"[v2 {c}] {n} patients, {event.sum()} deaths, encoder {args.encoder}, tile cap {args.cap}, clinical set {args.clinical}")
+        if args.clinical == "extended":
+            miss = {v: int(ext[v].isna().sum()) for v in EXT_VARS}
+            log(f"[v2 {c}] missing values in extended clinical variables: {miss}")
+        clin_cols = []
         preds, fms, diag, mech, weights, inner_rows = [], [], [], [], [], []
         for seed in seeds:
             bags, _ = M.load_bags(args, c, args.encoder, list(tab.patient), args.cap, seed)
@@ -337,7 +454,9 @@ def main_loop(args, log):
                 keys = ("hallmark", "mutation", "cna", "burden")
                 Xo = np.concatenate([parts[k] for k in keys], 1).astype(np.float32)
                 sizes = list(np.cumsum([0] + [parts[k].shape[1] for k in keys]))
-                Xc = M.clin_matrix(tab, tr_all)
+                Xc, cn_names = clin_build(tab, ext, tr_all, args.clinical)
+                clin_cols.append({"seed": seed, "fold": f, "n_cols": Xc.shape[1], "columns": ";".join(cn_names),
+                                  "train_events": int(event[tr_all].sum())})
                 inner = list(StratifiedKFold(n_splits=INNER, shuffle=True, random_state=1000 + seed)
                              .split(np.zeros(len(tr_all)), event[tr_all]))
                 inner_abs = [(tr_all[a], tr_all[b]) for a, b in inner]
@@ -409,15 +528,16 @@ def main_loop(args, log):
                             dl = np.mean([r["delta"][-nte:] for r in recs], 0)
                             w.update({"delta_wsi_omics": dl[i, 0, 1], "delta_wsi_clin": dl[i, 0, 2], "delta_omics_clin": dl[i, 1, 2]})
                         weights.append(w)
-                cd = [x["harrell_c"] for x in fms if x["seed"] == seed and x["fold"] == f and x["method"] in ("Cox+DCA", "Clinical-Cox")]
+                cd = [x["harrell_c"] for x in fms if x["seed"] == seed and x["fold"] == f and x["method"] in ("Cox+CPA", "Clinical-Cox")]
                 log(f"[v2 {c}] seed {seed} fold {f + 1}/{args.folds} done, {time.time() - t0:.0f}s; "
-                    f"Cox C={cd[1] if len(cd) > 1 else float('nan'):.3f}，Cox+DCA C={cd[0]:.3f}，CoxNet alpha={a_cn:.3g}")
+                    f"Cox C={cd[1] if len(cd) > 1 else float('nan'):.3f}，Cox+CPA C={cd[0]:.3f}，CoxNet alpha={a_cn:.3g}")
         pr, fm = pd.DataFrame(preds), pd.DataFrame(fms)
         pr.to_csv(od / "oof_predictions.csv", index=False); fm.to_csv(od / "fold_metrics.csv", index=False)
         pd.DataFrame(diag).to_csv(od / "diagnostics.csv", index=False)
         pd.DataFrame(mech).to_csv(od / "fusion_mechanism.csv", index=False)
         pd.DataFrame(weights).to_csv(od / "fusion_weights.csv", index=False)
         pd.DataFrame(inner_rows).to_csv(od / "unimodal_risks_inner.csv", index=False)
+        pd.DataFrame(clin_cols).to_csv(od / "clinical_columns_by_fold.csv", index=False)
         summarize(tab, pr, fm, pd.DataFrame(diag), pd.DataFrame(mech), od, args, log, c)
 
 
@@ -442,7 +562,7 @@ def summarize(tab, pr, fm, dg, mech, od, args, log, c):
             d, lo, hi, p = M.bootstrap_diff(time_, event, pooled[a].to_numpy(), pooled[b].to_numpy(), n_boot)
             con.append({"contrast": f"{a} − {b}", "diff_c": d, "ci_lo": lo, "ci_hi": hi, "share_boot_le_0": p})
     cn = pd.DataFrame(con); cn.to_csv(od / "contrasts.csv", index=False)
-    L = [f"# Experiment 2, protocol v2 — {c} (encoder {args.encoder}, tiles <= {args.cap})",
+    L = [f"# Experiment 2, protocol v2 — {c} (encoder {args.encoder}, tiles <= {args.cap}, clinical set {args.clinical})",
          f"Patients {len(tab)}, deaths {int(event.sum())}, censoring {1 - event.mean():.0%}; outer {args.folds}-fold x "
          f"{fm.seed.nunique()} seeds; inner {INNER}-fold ensembles.", "",
          "| Method | Harrell C (mean ± SD) | Uno C | IBS | Brier 12 m | Brier 24 m | Pooled C |", "|---|---|---|---|---|---|---|"]
@@ -478,6 +598,8 @@ def main():
     ap.add_argument("--encoder", default="uni")
     ap.add_argument("--cap", type=int, default=500)
     ap.add_argument("--folds", type=int, default=5)
+    ap.add_argument("--clinical", default="basic", choices=["basic", "extended", "minimal"],
+                    help="clinical covariates used by the offset, Clinical-Cox, Stacked-Cox and the clinical branch")
     ap.add_argument("--smoke", action="store_true")
     args = ap.parse_args()
     global EPOCHS, PATIENCE
@@ -485,7 +607,7 @@ def main():
         args.folds, args.cap = 3, 100
         EPOCHS, PATIENCE = 3, 3
     log = M.Log(M.res_dir(args))
-    log(f"===== exp2 v2 cohorts={args.cohorts} encoder={args.encoder} cap={args.cap} smoke={args.smoke} =====")
+    log(f"===== exp2 v2 cohorts={args.cohorts} encoder={args.encoder} cap={args.cap} clinical={args.clinical} smoke={args.smoke} =====")
     main_loop(args, log)
     log("===== done =====")
 

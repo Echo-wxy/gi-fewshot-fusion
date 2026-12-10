@@ -8,17 +8,17 @@ OUT.mkdir(exist_ok=True)
 from figstyle import *
 import pandas as pd, numpy as np
 R = str(REPO / "results" / "study2" / "main") + "/"
-LAB = {"Cox+DCA − Clinical-Cox": "Cox+DCA vs clinical Cox (primary)",
-       "Cox+DCA − Cox+Attention": "Cox+DCA vs Cox+attention",
-       "Cox+DCA − Cox+Concat": "Cox+DCA vs Cox+concatenation",
-       "Cox+DCA − Cox+Gated": "Cox+DCA vs Cox+gated",
-       "Cox+DCA − Stacked-Cox": "Cox+DCA vs stacked Cox",
-       "Cox+DCA − Late-Fusion": "Cox+DCA vs late fusion",
+LAB = {"Cox+CPA − Clinical-Cox": "Cox+CPA vs clinical Cox (primary)",
+       "Cox+CPA − Cox+Attention": "Cox+CPA vs Cox+attention",
+       "Cox+CPA − Cox+Concat": "Cox+CPA vs Cox+concatenation",
+       "Cox+CPA − Cox+Gated": "Cox+CPA vs Cox+gated",
+       "Cox+CPA − Stacked-Cox": "Cox+CPA vs stacked Cox",
+       "Cox+CPA − Late-Fusion": "Cox+CPA vs late fusion",
        "Cox+WSI − Clinical-Cox": "Cox+WSI vs clinical Cox",
        "Cox+Omics − Clinical-Cox": "Cox+omics vs clinical Cox",
-       "DCA − Attention-Fusion": "DCA vs attention fusion",
-       "DCA − Concat-Fusion": "DCA vs concatenation fusion",
-       "DCA − Gated-Fusion": "DCA vs gated fusion"}
+       "CPA − Attention-Fusion": "CPA vs attention fusion",
+       "CPA − Concat-Fusion": "CPA vs concatenation fusion",
+       "CPA − Gated-Fusion": "CPA vs gated fusion"}
 fig, axes = plt.subplots(1, 2, figsize=(173 * MM, 78 * MM), sharey=True)
 fig.subplots_adjust(left=0.27, right=0.99, top=0.88, bottom=0.14, wspace=0.08)
 for ax, c, t in zip(axes, ["STAD", "CRC"], ["A", "B"]):

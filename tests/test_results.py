@@ -33,3 +33,26 @@ def test_zero_residual_matches_clinical_ranking():
 def test_contrast_table_complete():
     t = make_tables.study2_contrasts()
     assert len(t) == 5 * 2 * 2
+
+
+def test_clinical_sets_table_complete():
+    t = make_tables.study2_clinical_sets()
+    assert t.shape == (19, 6)
+    assert not t.isna().any().any()
+
+
+def test_cross_set_contrasts_match_summaries():
+    d = pd.read_csv(REPO / "results" / "study2" / "clinical_sets" / "cross_set_contrasts.csv")
+    t = make_tables.study2_clinical_sets()
+    for r in d.itertuples():
+        if r.contrast.startswith("Cox ") and " - Cox " in r.contrast:
+            a, b = r.contrast.replace("Cox ", "").split(" - ")
+            assert abs(t.loc["Clinical-Cox", (r.cohort, a)] - r.C_a) < 1e-3
+            assert abs(t.loc["Clinical-Cox", (r.cohort, b)] - r.C_b) < 1e-3
+
+
+def test_clinical_variable_counts_sum_to_cohort():
+    for c, n in [("STAD", 278), ("CRC", 358)]:
+        v = pd.read_csv(REPO / "results" / "study2" / "clinical_sets" / f"v2_{c}_uni_cap500_clinext_clinical_variables.csv")
+        for var, g in v[~v.variable.isin(["age", "sex"])].groupby("variable"):
+            assert g.n.astype(int).sum() == n, (c, var)

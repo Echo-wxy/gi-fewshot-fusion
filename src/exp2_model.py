@@ -1,11 +1,11 @@
-"""Study 2, shared data preparation, encoders and metrics (also runs the MSI/hypermutation tile check, task A) - pathology tiles + omics + clinical, conflict-aware fusion for overall survival.
+"""Study 2, shared data preparation, encoders and metrics (also runs the MSI/hypermutation tile check, task A) - pathology tiles + omics + clinical, conflict-penalized fusion for overall survival.
 
 Steps (each reuses the previous step's files):
   prep   : align patients across tiles / survival / expression / CNA / mutation; Hallmark ssGSEA (all genes);
            mutation and CNA matrices; clinical table  -> results/exp2/prep/<COHORT>_*.{csv,npz}
   taskA  : sanity check - attention-MIL predicts the Kather MSIMUT label from tiles (5-fold AUC)
   taskB  : main survival experiment, outer 5-fold x 3 seeds, every learned preprocessing step fitted on the
-           outer-training patients only; 12 methods incl. conflict-aware fusion (DCA); metrics + paired bootstrap
+           outer-training patients only; 12 methods incl. conflict-penalized fusion (CPA); metrics + paired bootstrap
   all    : prep, taskA, taskB
 Usage: python exp2_model.py all [--cohorts STAD,CRC] [--encoder uni] [--smoke]
 """
@@ -21,11 +21,11 @@ NONSYN = {"Missense_Mutation", "Nonsense_Mutation", "Frame_Shift_Del", "Frame_Sh
           "In_Frame_Ins", "Splice_Site", "Nonstop_Mutation", "Translation_Start_Site"}
 METHODS = ["Clinical-Cox", "WSI-ABMIL", "Omics-MLP", "Clin+Omics-MLP", "Clin+WSI", "Concat-Fusion",
            "Late-Fusion", "Attention-Fusion", "Gated-Fusion(param-matched)", "PORPOISE-style", "MCAT-style",
-           "DCA (ours)"]
-OURS = "DCA (ours)"
-ABLATIONS = ["DCA-shuffled-conflict", "DCA-random-conflict"]     # conflict-score ablations (batch 2)
+           "CPA (ours)"]
+OURS = "CPA (ours)"
+ABLATIONS = ["CPA-shuffled-conflict", "CPA-random-conflict"]     # conflict-score ablations (batch 2)
 ALL_METHODS = METHODS + ABLATIONS
-DCA_LIKE = (OURS,) + tuple(ABLATIONS)
+CPA_LIKE = (OURS,) + tuple(ABLATIONS)
 
 
 # ============================================================================ utilities
@@ -280,19 +280,19 @@ def build_model(name, d_wsi, d_omics, d_clin, n_bins, groups):
             super().__init__()
             self.kind = name
             if name in ("WSI-ABMIL", "Clin+WSI", "Concat-Fusion", "Attention-Fusion", "Gated-Fusion(param-matched)",
-                        "PORPOISE-style") + DCA_LIKE:
+                        "PORPOISE-style") + CPA_LIKE:
                 self.wsi = ABMIL(d_wsi, D)
             if name in ("Omics-MLP", "Clin+Omics-MLP", "Concat-Fusion", "Attention-Fusion",
-                        "Gated-Fusion(param-matched)", "PORPOISE-style") + DCA_LIKE:
+                        "Gated-Fusion(param-matched)", "PORPOISE-style") + CPA_LIKE:
                 self.om = mlp(d_omics, D)
-            if name in ("Clin+WSI", "Concat-Fusion", "Attention-Fusion", "Gated-Fusion(param-matched)") + DCA_LIKE:
+            if name in ("Clin+WSI", "Concat-Fusion", "Attention-Fusion", "Gated-Fusion(param-matched)") + CPA_LIKE:
                 self.cl = mlp(d_clin, D, h=32)
             if name == "Clin+Omics-MLP":
                 self.om = mlp(d_omics + d_clin, D)
-            if name in ("Attention-Fusion", "Gated-Fusion(param-matched)") + DCA_LIKE:
+            if name in ("Attention-Fusion", "Gated-Fusion(param-matched)") + CPA_LIKE:
                 self.norm = nn.LayerNorm(D)
                 self.gate = nn.Linear(D, 1)
-            if name in DCA_LIKE:
+            if name in CPA_LIKE:
                 # pairwise conflict score from [z_i - z_j, z_i * z_j]; penalty strength gamma >= 0 via softplus
                 self.conf = nn.Sequential(nn.Linear(2 * D, 64), nn.ReLU(), nn.Linear(64, 1))
                 self.gamma_raw = nn.Parameter(torch.tensor(0.0))
@@ -324,22 +324,22 @@ def build_model(name, d_wsi, d_omics, d_clin, n_bins, groups):
                 f = torch.cat([self.wsi(xw, mw), self.cl(xc)], 1)
             elif self.kind == "Concat-Fusion":
                 f = torch.cat([self.wsi(xw, mw), self.om(xo), self.cl(xc)], 1)
-            elif self.kind in ("Attention-Fusion", "Gated-Fusion(param-matched)") + DCA_LIKE:
+            elif self.kind in ("Attention-Fusion", "Gated-Fusion(param-matched)") + CPA_LIKE:
                 z = self.norm(torch.stack([self.wsi(xw, mw), self.om(xo), self.cl(xc)], 1))   # B x 3 x D
                 q = self.gate(z).squeeze(-1)                                                   # B x 3
                 if self.kind == "Gated-Fusion(param-matched)":
                     others = (z.sum(1, keepdim=True) - z) / 2
                     q = q + self.ctx(torch.cat([z, others], -1)).squeeze(-1)
-                if self.kind in DCA_LIKE:
+                if self.kind in CPA_LIKE:
                     zi, zj = z.unsqueeze(2), z.unsqueeze(1)                                    # B x 3 x 1 x D
                     pair = torch.cat([(zi - zj).expand(-1, -1, 3, -1), (zi * zj).expand(-1, -1, 3, -1)], -1)
                     delta = torch.sigmoid(self.conf(pair).squeeze(-1))                         # B x 3 x 3
                     delta = 0.5 * (delta + delta.transpose(1, 2))                              # symmetric
                     eye = torch.eye(3, device=z.device).unsqueeze(0)
                     delta = delta * (1 - eye)
-                    if self.kind == "DCA-shuffled-conflict":       # conflict scores of other patients in the batch
+                    if self.kind == "CPA-shuffled-conflict":       # conflict scores of other patients in the batch
                         delta = delta[torch.randperm(delta.shape[0], device=delta.device)]
-                    elif self.kind == "DCA-random-conflict":       # conflict scores unrelated to the patient
+                    elif self.kind == "CPA-random-conflict":       # conflict scores unrelated to the patient
                         delta = torch.rand_like(delta) * (1 - eye)
                         delta = 0.5 * (delta + delta.transpose(1, 2))
                     gamma = torch.nn.functional.softplus(self.gamma_raw)
@@ -606,12 +606,12 @@ def step_taskB(args, log):
                                           "risk": r[i], "risk_rank_in_fold": rr[i]})
                 ours_c = [x["harrell_c"] for x in fm_rows if x["seed"] == seed and x["fold"] == f and x["method"] == OURS]
                 log(f"[taskB {c}] seed {seed} fold {f + 1}/{args.folds} done, {time.time() - t0:.0f}s"
-                    + (f"；DCA C={ours_c[0]:.3f}" if ours_c else ""))
+                    + (f"；CPA C={ours_c[0]:.3f}" if ours_c else ""))
         pr, fm = pd.DataFrame(pred_rows), pd.DataFrame(fm_rows)
         pr.to_csv(od / "oof_predictions.csv", index=False)
         fm.to_csv(od / "fold_metrics.csv", index=False)
         if extra_rows:
-            pd.DataFrame(extra_rows).to_csv(od / "dca_weights.csv", index=False)
+            pd.DataFrame(extra_rows).to_csv(od / "cpa_weights.csv", index=False)
         pd.DataFrame([{"patient": p, "tiles_used": len(v)} for p, v in used.items()]).to_csv(od / "tiles_used_seed_last.csv", index=False)
         summarize_taskB(tab, pr, fm, od, args, log, c)
 
@@ -640,7 +640,7 @@ def summarize_taskB(tab, pr, fm, od, args, log, c):
     s.to_csv(od / "summary.csv", index=False)
     lines = [f"# Task B — {c}, encoder {args.encoder}, tiles per patient <= {args.cap}",
              f"Patients {len(tab)}, deaths {int(event.sum())}; outer {args.folds}-fold CV x {fm.seed.nunique()} seeds.", "",
-             "| Method | Harrell C (mean ± SD over folds) | Uno C | IBS | Pooled C | DCA − this (95% bootstrap CI) |",
+             "| Method | Harrell C (mean ± SD over folds) | Uno C | IBS | Pooled C | CPA − this (95% bootstrap CI) |",
              "|---|---|---|---|---|---|"]
     for _, r in s.iterrows():
         diff = (f"{r.ours_minus_this_c:+.3f} [{r.diff_ci_lo:+.3f}, {r.diff_ci_hi:+.3f}]"

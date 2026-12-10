@@ -43,7 +43,7 @@ def study2_contrasts():
         for c in ["STAD", "CRC"]:
             k = pd.read_csv(S2 / sub / f"v2_{c}_{enc}_{cap}_contrasts.csv")
             k["contrast"] = k.contrast.str.replace("\u2212", "-")
-            for name in ["Cox+DCA - Clinical-Cox", "Cox+WSI - Clinical-Cox"]:
+            for name in ["Cox+CPA - Clinical-Cox", "Cox+WSI - Clinical-Cox"]:
                 r = k.set_index("contrast").loc[name]
                 rows.append({"setting": f"{enc} {cap}", "cohort": c, "contrast": name,
                              "diff": round(r.diff_c, 3), "ci": f"({r.ci_lo:.3f}, {r.ci_hi:.3f})"})
@@ -53,8 +53,22 @@ def study2_contrasts():
     return t
 
 
+def study2_clinical_sets():
+    """Pooled C-index of every model under the minimal, basic and extended clinical variable sets."""
+    files = {"minimal": ("clinical_sets", "_clinmin"), "basic": ("main", ""), "extended": ("clinical_sets", "_clinext")}
+    cols = {}
+    for c in ["STAD", "CRC"]:
+        for s, (sub, suf) in files.items():
+            d = pd.read_csv(S2 / sub / f"v2_{c}_uni_cap500{suf}_summary.csv").set_index("method")
+            cols[(c, s)] = d.pooled_c.round(3)
+    t = pd.DataFrame(cols)
+    print("\nStudy 2, pooled C-index by clinical variable set (minimal: age, sex; basic: + stage; extended: see README)")
+    print(t.to_string())
+    return t
+
+
 def main():
-    study1_main(); study1_robustness(); study2_main(); study2_contrasts()
+    study1_main(); study1_robustness(); study2_main(); study2_contrasts(); study2_clinical_sets()
 
 
 if __name__ == "__main__":

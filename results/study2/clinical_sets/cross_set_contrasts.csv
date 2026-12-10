@@ -1,0 +1,29 @@
+cohort,contrast,C_a,C_b,dC,95% CI,share<=0
+STAD,Cox extended - Cox basic,0.666,0.649,+0.018,"[-0.030, +0.067]",0.229
+STAD,Cox basic - Cox minimal,0.649,0.523,+0.125,"[+0.054, +0.195]",0.0
+STAD,Cox extended - Cox minimal,0.666,0.523,+0.143,"[+0.069, +0.215]",0.0
+STAD,[minimal] Cox+CPA - Cox,0.578,0.523,+0.054,"[-0.004, +0.114]",0.033
+STAD,[minimal] Cox+WSI - Cox,0.554,0.523,+0.031,"[-0.029, +0.092]",0.165
+STAD,[minimal] Stacked-Cox - Cox,0.535,0.523,+0.012,"[-0.019, +0.043]",0.221
+STAD,[basic] Cox+CPA - Cox,0.646,0.649,-0.003,"[-0.036, +0.033]",0.549
+STAD,[basic] Cox+WSI - Cox,0.638,0.649,-0.010,"[-0.040, +0.018]",0.751
+STAD,[basic] Stacked-Cox - Cox,0.646,0.649,-0.003,"[-0.015, +0.007]",0.718
+STAD,[extended] Cox+CPA - Cox,0.659,0.666,-0.007,"[-0.027, +0.015]",0.748
+STAD,[extended] Cox+WSI - Cox,0.653,0.666,-0.013,"[-0.036, +0.010]",0.868
+STAD,[extended] Stacked-Cox - Cox,0.661,0.666,-0.006,"[-0.014, +0.003]",0.901
+STAD,Cox+CPA[basic] - Cox[extended],0.646,0.666,-0.021,"[-0.075, +0.034]",0.762
+STAD,Cox+WSI[basic] - Cox[extended],0.638,0.666,-0.029,"[-0.083, +0.027]",0.849
+CRC,Cox extended - Cox basic,0.739,0.687,+0.052,"[+0.001, +0.103]",0.025
+CRC,Cox basic - Cox minimal,0.687,0.631,+0.056,"[-0.013, +0.129]",0.059
+CRC,Cox extended - Cox minimal,0.739,0.631,+0.108,"[+0.031, +0.188]",0.002
+CRC,[minimal] Cox+CPA - Cox,0.668,0.631,+0.038,"[-0.030, +0.107]",0.14
+CRC,[minimal] Cox+WSI - Cox,0.696,0.631,+0.065,"[-0.010, +0.142]",0.043
+CRC,[minimal] Stacked-Cox - Cox,0.663,0.631,+0.032,"[+0.001, +0.065]",0.021
+CRC,[basic] Cox+CPA - Cox,0.704,0.687,+0.018,"[-0.032, +0.072]",0.258
+CRC,[basic] Cox+WSI - Cox,0.733,0.687,+0.047,"[-0.007, +0.107]",0.047
+CRC,[basic] Stacked-Cox - Cox,0.702,0.687,+0.015,"[-0.004, +0.038]",0.067
+CRC,[extended] Cox+CPA - Cox,0.741,0.739,+0.002,"[-0.034, +0.040]",0.47
+CRC,[extended] Cox+WSI - Cox,0.757,0.739,+0.018,"[-0.028, +0.067]",0.21
+CRC,[extended] Stacked-Cox - Cox,0.74,0.739,+0.000,"[-0.009, +0.011]",0.489
+CRC,Cox+CPA[basic] - Cox[extended],0.704,0.739,-0.034,"[-0.091, +0.023]",0.879
+CRC,Cox+WSI[basic] - Cox[extended],0.733,0.739,-0.005,"[-0.060, +0.053]",0.584

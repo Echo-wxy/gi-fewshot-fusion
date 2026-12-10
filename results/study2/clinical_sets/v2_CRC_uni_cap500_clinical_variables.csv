@@ -1,0 +1,8 @@
+variable,level,n,deaths,missing
+age,median (IQR),66 (57-75),,0
+sex,male,183,43,0
+stage,I,62,6,9
+stage,II,133,22,9
+stage,III,108,24,9
+stage,IV,46,18,9
+stage,missing,9,4,9

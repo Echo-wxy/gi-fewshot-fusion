@@ -14,21 +14,21 @@ gs = fig.add_gridspec(1, 2, width_ratios=[1, 1.35], wspace=0.28, left=0.07, righ
 ax = fig.add_subplot(gs[0])
 pos = 0; ticks = []; tl = []
 for c, lab in (("STAD", "Gastric"), ("CRC", "Colorectal")):
-    w = pd.read_csv(R + f"v2_{c}_uni_cap500_fusion_weights.csv"); w = w[w.method == "Cox+DCA"]
+    w = pd.read_csv(R + f"v2_{c}_uni_cap500_fusion_weights.csv"); w = w[w.method == "Cox+CPA"]
     for j, (k, name, col) in enumerate(MOD):
         bp = ax.boxplot(w[f"alpha_{k}"], positions=[pos + j], widths=0.6, patch_artist=True, showfliers=False,
                         medianprops=dict(color=col, lw=1.6), whiskerprops=dict(color=col, lw=0.8),
                         capprops=dict(color=col, lw=0.8), boxprops=dict(facecolor=col, alpha=0.25, edgecolor=col, lw=0.8))
     ticks.append(pos + 1); tl.append(lab); pos += 4
 ax.axhline(1 / 3, color=GRAY, lw=0.6, ls="--")
-ax.set_xticks(ticks); ax.set_xticklabels(tl); ax.set_ylabel("Fusion weight per patient (Cox+DCA)")
+ax.set_xticks(ticks); ax.set_xticklabels(tl); ax.set_ylabel("Fusion weight per patient (Cox+CPA)")
 ax.set_ylim(0, 1); ax.tick_params(axis="x", length=0)
 ax2 = fig.add_subplot(gs[1])
 rng = np.random.default_rng(0)
 pos = 0; ticks = []; tl = []
 for c, lab in (("STAD", "Gastric"), ("CRC", "Colorectal")):
     m = pd.read_csv(R + f"v2_{c}_uni_cap500_fusion_mechanism.csv")
-    for meth, mk in (("DCA", "o"), ("Cox+DCA", "D")):
+    for meth, mk in (("CPA", "o"), ("Cox+CPA", "D")):
         g = m[m.method == meth]
         for j, (k, name, col) in enumerate(MOD):
             v = g[f"dNLL_remove_{k}"].to_numpy(); x = pos + j * 0.28

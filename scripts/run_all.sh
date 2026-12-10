@@ -16,6 +16,8 @@ python src/exp2_extract.py --encoders uni,resnet50,phikon
 python src/exp2_model.py prep
 python src/exp2_model.py taskA
 python src/exp2_v2.py --encoder uni --cap 500
+python src/exp2_v2.py --encoder uni --cap 500 --clinical extended
+python src/exp2_v2.py --encoder uni --cap 500 --clinical minimal
 python src/exp2_v2.py --encoder resnet50 --cap 500
 python src/exp2_v2.py --encoder phikon --cap 500
 python src/exp2_v2.py --encoder uni --cap 100

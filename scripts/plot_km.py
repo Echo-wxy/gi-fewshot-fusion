@@ -20,7 +20,7 @@ groups = {}
 for r, c in enumerate(["STAD", "CRC"]):
     tab = pd.read_csv(P + f"cohort_{c}.csv").set_index("patient")
     oof = pd.read_csv(O + f"v2_{c}_uni_cap500_oof_predictions.csv")
-    for k, (meth, lab) in enumerate([("Clinical-Cox", "Clinical Cox"), ("Cox+DCA", "Cox+DCA")]):
+    for k, (meth, lab) in enumerate([("Clinical-Cox", "Clinical Cox"), ("Cox+CPA", "Cox+CPA")]):
         rk = oof[oof.method == meth].groupby("patient").risk_rank_in_fold.mean()
         hi = (rk.reindex(tab.index) > 0.5).astype(int)
         groups[(c, meth)] = hi
@@ -57,6 +57,6 @@ fig.savefig(str(OUT / "study2_km_median_split.png"), dpi=600); fig.savefig(str(O
 R = pd.DataFrame(res); print(R.round(3).to_string())
 from sklearn.metrics import cohen_kappa_score
 for c in ["STAD", "CRC"]:
-    a, b = groups[(c, "Clinical-Cox")], groups[(c, "Cox+DCA")]
+    a, b = groups[(c, "Clinical-Cox")], groups[(c, "Cox+CPA")]
     print(c, "agreement %.1f%%" % (100 * (a == b).mean()), "kappa %.2f" % cohen_kappa_score(a, b), "n", len(a))
 R.to_csv(REPO / "results" / "study2" / "km_median_split.csv", index=False)
