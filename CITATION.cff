@@ -1,7 +1,7 @@
 cff-version: 1.2.0
 message: "If you use this software or its result files, please cite it as below."
 title: "gi-fewshot-fusion: few-shot endoscopic lesion recognition and WSI-omics-clinical survival fusion on public gastrointestinal data"
-version: 1.1.0
+version: 1.1.1
 date-released: 2026-12-10
 license: MIT
 type: software

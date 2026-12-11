@@ -100,6 +100,7 @@ Category levels are defined within each outer training fold; levels with fewer t
 
 ## Changes
 
+- 1.1.1: four sensitivity result files (gastric cancer, at most 100 tiles per patient) carry the CPA label like all other files; no values changed.
 - 1.1.0: the conflict-aware fusion layer is renamed conflict-penalized attention (CPA; formerly DCA) in code and result files; clinical variable sets (`--clinical`) added, with results for the extended and minimal sets and contrasts across sets; `scripts/plot_clinical_sets.py` and a table of all models by clinical set in `scripts/make_tables.py`.
 - 1.0.0: first release.
 
